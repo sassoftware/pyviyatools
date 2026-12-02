@@ -51,8 +51,13 @@ def rest_get(endpoint):
 
 def get_posix_gid(group_id):
     """Return the POSIX GID, or None when the group has no POSIX identifier."""
-    result = rest_get("/identities/groups/" + group_id + "/identifier")
-    if result.get("httpStatusCode") == 404:
+    endpoint = "/identities/groups/" + group_id + "/identifier"
+
+    if args.debug:
+        print(endpoint)
+    result = callrestapi(endpoint,"get",stoponerror=0,noprint=1)
+
+    if not isinstance(result, dict):
         return None
     return result.get("gid")
 
