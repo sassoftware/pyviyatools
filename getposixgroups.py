@@ -2,7 +2,13 @@
 # -*- coding: utf-8 -*-
 #
 # getposixgroups.py
-# June 2021
+#
+# 01JUN2021 - Initial commit
+# 20MAY2026 - Added arguments:
+#              --custom: switch whether custom (local) groups shall be retrieved as well
+#              --limit: limits the number of objects retrieved from the server
+# 30NOV2026 - Revised logic and structure of script.
+#             Added argument: --type: enables filtering of search based on group type
 #
 # Returns the posix attributes of a group or all groups
 #
@@ -21,75 +27,100 @@
 #  limitations under the License.
 #
 
-import argparse, json
-
+import argparse
+import sys
 from sharedfunctions import printresult, callrestapi
 
-# setup command-line arguements
-parser = argparse.ArgumentParser(description="Display POSIX attributes for group or all groups of no groups specified")
-
-parser.add_argument("-g","--group", help="Enter the group id",default='all')
-parser.add_argument("-c","--custom", action='store_true', help="Display local (custom) groups as well")
-parser.add_argument("-l","--limit", type=int,help="Specify the number of records to pull. Default is 1000.",default=1000)
-parser.add_argument("-d","--debug", action='store_true', help="Debug")
-parser.add_argument("-o","--output", help="Output Style", choices=['csv','json','simple','simplejson'],default='simplejson')
-
+parser = argparse.ArgumentParser(
+    description="Display POSIX attributes for a group or groups"
+)
+parser.add_argument("-g", "--group", help="Enter the group id", default="all")
+parser.add_argument("-c", "--custom", action="store_true",help="Include local (custom) groups. Ignored when --type is specified.")
+parser.add_argument("-t", "--type", choices=["ldap", "local", "scim", "all"], default="all",help="Restrict groups to a provider type")
+parser.add_argument("-l", "--limit", type=int, default=1000,help="Maximum number of groups to return (default: 1000)")
+parser.add_argument("-d", "--debug", action="store_true", help="Debug")
+parser.add_argument("-o", "--output",choices=["csv", "json", "simple", "simplejson"],default="simplejson",help="Output style")
 args = parser.parse_args()
-group=args.group
-local=args.custom
-limit=args.limit
-debug=args.debug
-output_style=args.output
-
-if group=='all':
 
 
-   reqtype='get'
-   if local:
-      # get all groups even the custom ones
-      reqval='/identities/groups/?limit='+str(limit)
-   else:
-      # get all groups that are not custom
-      reqval='/identities/groups/?filter=ne(providerId,"local")&limit='+str(limit)
+def rest_get(endpoint):
+    if args.debug:
+        print(endpoint)
+    return callrestapi(endpoint, "get")
 
-   if debug: print(reqval)
 
-   groupslist_result_json=callrestapi(reqval,reqtype)
+def get_posix_gid(group_id):
+    """Return the POSIX GID, or None when the group has no POSIX identifier."""
+    endpoint = "/identities/groups/" + group_id + "/identifier"
 
-   groups = groupslist_result_json['items']
+    if args.debug:
+        print(endpoint)
+    result = callrestapi(endpoint,"get",stoponerror=0,noprint=1)
 
-   for group in groups:
-       groupid=group['id']
-       reqval='/identities/groups/'+groupid+'/identifier'
+    if not isinstance(result, dict):
+        return None
+    return result.get("gid")
 
-       if debug: print(reqval)
 
-       posixinfo_result_json=callrestapi(reqval,reqtype)
+def build_groups_endpoint():
+    endpoint = "/identities/groups/?"
+    # If -t is specified, return all groups
+    if "-t" in sys.argv or "--type" in sys.argv:
+        args.custom = False
+        pass
 
-       # get gid
-       group["gid"]=posixinfo_result_json["gid"]
+    if args.type != "all":
+        endpoint += "filter=eq(providerId,\"{}\")&".format(args.type)
+    elif args.custom:
+        endpoint += "filter=eq(providerId,\"local\")&"
+    else:
+        endpoint += ""
 
-   cols=['id','gid','name','state','providerId']
-   printresult(groupslist_result_json,output_style,cols)
+    endpoint += "limit={}&sortBy=id".format(args.limit)
+    print(endpoint)
+    print("\nRunning... (this may take <60s)\n")
+    return endpoint
+
+
+if args.group == "all":
+    groups_result = rest_get(build_groups_endpoint())
+    groups = groups_result.get("items", [])
+
+    # Keep the original response object because printresult expects an items array.
+    # Groups without POSIX identifiers are retained, with gid left empty.
+    for group_entry in groups:
+        gid = get_posix_gid(group_entry["id"])
+        group_entry["gid"] = gid
+
+    cols = ["id", "gid", "name", "state", "providerId"]
+    printresult(groups_result, args.output, cols)
 
 else:
+    gid = get_posix_gid(args.group)
+    if gid is None:
+        print("POSIX/GID value not found for: " + args.group)
+        sys.exit(0)
 
-   # set the request type
-   reqtype='get'
-   # set the endpoint to call
-   reqval='/identities/groups/'+group+"/identifier"
+    # Retrieve group metadata as well, so single-group output is consistent
+    # with all-groups output and honours --type where requested.
+    filters = []
+    if args.type != "all":
+        filters.append('eq(providerId,"{}")'.format(args.type))
+    filters.append('eq(id,"{}")'.format(args.group))
 
-   if debug: print(reqval)
+    if len(filters) == 2:
+        filter_expr = "and({},{})".format(filters[0], filters[1])
+    else:
+        filter_expr = filters[0]
 
-   #make the rest call using the callrestapi function. You can have one or many calls
-   group_info_result_json=callrestapi(reqval,reqtype)
+    endpoint = "/identities/groups/?filter={}&limit={}&sortBy=id".format(filter_expr, args.limit)
+    group_result = rest_get(endpoint)
+    groups = group_result.get("items", [])
 
-   # seems to be returning non standard results add id to make it standard
-   # print result expects there to an id so use gid
+    if not groups:
+        print("Group not found: " + args.group)
+        sys.exit(0)
 
-   group_info_result_json['id']=group_info_result_json["gid"]
-   group_info_result_json['groupname']=group
-
-   printresult(group_info_result_json,output_style)
-
-
+    groups[0]["gid"] = gid
+    cols = ["id", "gid", "name", "state", "providerId"]
+    printresult(group_result, args.output, cols)
