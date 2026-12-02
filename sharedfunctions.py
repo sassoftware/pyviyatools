@@ -44,7 +44,6 @@
 #  18JUL2025 if the clilocation path contains a tilde expand it
 #  02APR2026 Modified connection tests to account for removal of SASDrive
 #  10JUN2026 Add callpagedrestapi function
-#  30NOV2026 Modified 'response error' section logic from filtering !="head" to not in ("head", "get")
 #
 # Copyright © 2026, SAS Institute Inc., Cary, NC, USA.  All Rights Reserved.
 #
@@ -187,7 +186,7 @@ def callrestapi(reqval, reqtype, acceptType='application/json', contentType='app
 
     # response error if status code between these numbers
     # for head request, tolerate this 4xx+ responses
-    if (400 <= ret.status_code <=599) and reqtype not in ("head", "get"):
+    if (400 <= ret.status_code <=599) and reqtype!="head":
 
        if not noprint: print("http response code: "+ str(ret.status_code))
        if not noprint: print("ret.text: "+ret.text)
