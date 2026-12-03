@@ -482,7 +482,7 @@ if(output_style == "report" or output_style == "report-full"):
                     
                     #sasgnn use the column name to get the value do not rely on the order
                     for resultvalue in columns: 
-                        htmlStr += '<td>' + str(result[resultvalue]) + '</td>\n'                        
+                        htmlStr += '<td>' + str(result.get(resultvalue)) + '</td>\n'
 
                     # for value in list(result.values()):
                     #     htmlStr += '<td>' + str(value) + '</td>\n'
