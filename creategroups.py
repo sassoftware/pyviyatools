@@ -20,6 +20,8 @@
 # 30mar2023 Added some more error checking
 # 30mar2023 Added -skipfirstrow for situations where first row is a header
 # 21dec2023 skip rows with no id
+# 07dec2026 Revised 'create a list of all groups' section, removing the dependency on 'count', and
+#           removing the implicit use of a 50 group default limit by the get CALL - is now limitless.
 #
 # Format of csv file is two columns
 #  Column 1 group id
@@ -73,20 +75,27 @@ reqtype="post"
 
 check=file_accessible(file,'r')
 
-allgroups=callrestapi("/identities/groups","get")
-
 # create a list of all groups
-
 groupslist=[]
+start=0
+limit=50
 
-if 'items' in allgroups:
+while True:
+    allgroups=callrestapi("/identities/groups?start={}&limit={}".format(start,limit),"get")
 
-        total_items=allgroups['count']
-        returned_items=len(allgroups['items'])
+    if not allgroups or 'items' not in allgroups:
+        break
 
-        for i in range(0,returned_items):
+    returned_items=len(allgroups['items'])
 
-           groupslist.append(allgroups['items'][i]['id'])
+    for i in range(0,returned_items):
+        groupslist.append(allgroups['items'][i]['id'])
+
+    # If fewer than 'limit' were returned, we've reached the last page
+    if returned_items < limit:
+        break
+
+    start += returned_items
 
 # file can be read
 if check:
