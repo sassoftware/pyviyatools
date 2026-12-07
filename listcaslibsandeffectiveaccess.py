@@ -4,13 +4,22 @@
 # listcaslibsandeffectiveaccess.py
 # January 2019
 #
+# Change History:
+# 07DEC2026 Added an 'operator' argument - enabled greater versatility when requesting caslib details
+#
 # Usage:
-# listcaslibsandeffectiveaccess.py [--noheader] [-d]
+# listcaslibsandeffectiveaccess.py [-n] [-o] [--noheader] [-d]
 #
 # Examples:
 #
 # 1. Return list of all effective access on all CAS libraries on all servers
 #        ./listcaslibsandeffectiveaccess.py
+#
+# 2. Return list of effective access on *Models* caslibs on all servers
+#        ./listcaslibsandeffectiveaccess.py -n models
+#
+# 3. Return list of effective access on "Models" caslib on all servers (i.e., excludes ModelPerformanceData)
+#        ./listcaslibsandeffectiveaccess.py -n models -o eq
 #
 # Copyright © 2019, SAS Institute Inc., Cary, NC, USA.  All Rights Reserved.
 #
@@ -49,6 +58,7 @@ permissions=['readInfo','select','limitedPromote','promote','createTable','dropT
 
 parser = argparse.ArgumentParser()
 parser.add_argument("-n","--name", help="Caslib name contains",default=None)
+parser.add_argument("-o","--operator", help="Filter operator (default=contains)", choices=['eq','ne','contains'], default='contains')
 parser.add_argument("--noheader", action='store_true', help="Do not print the header row")
 parser.add_argument("-d","--debug", action='store_true', help="Debug")
 args = parser.parse_args()
@@ -56,7 +66,7 @@ noheader=args.noheader
 debug=args.debug
 
 nameval=args.name
-if nameval !=None: namefilter='&filter=contains(name,"'+nameval+'")'
+if nameval !=None: namefilter='&filter='+operator+'(name,"'+nameval+'")'
 else: namefilter=""
 
 # Print header row unless noheader argument was specified
