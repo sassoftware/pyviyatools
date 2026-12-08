@@ -64,6 +64,7 @@ parser.add_argument("-d","--debug", action='store_true', help="Debug")
 args = parser.parse_args()
 noheader=args.noheader
 debug=args.debug
+operator = args.operator
 
 nameval=args.name
 if nameval !=None: namefilter='&filter='+operator+'(name,"'+nameval+'")'
