@@ -8,6 +8,7 @@
 # Change History
 #
 # 30Apr26  Initial development
+# 08Dec26  THIS TOOL HAS BEEN DEPRECATED - use applyviyarules.py, with the --check flag, instead
 #
 # Format of input csv file is 6 columns
 # Column 1: Object URI
@@ -43,7 +44,7 @@ from sharedfunctions import callrestapi, getfolderid, file_accessible, printresu
 
 
 ## setup command-line arguements
-parser = argparse.ArgumentParser(description="Receives bulk auths from a CSV file and compares to what exists")
+parser = argparse.ArgumentParser(description="\033[1;33m!!! THIS TOOL HAS BEEN DEPRECATED - use applyviyarules.py -f <filename> --check instead !!!\033[0m")
 parser.add_argument("-f","--file", help="Full path to CSV file. Format of csv: 'objecturi,principaltype,principalid,grant_or_prohibit,perms,enabled,condition",required='True')
 args = parser.parse_args()
 file=args.file

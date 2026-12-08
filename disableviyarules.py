@@ -3,7 +3,7 @@
 #
 # disableviyarules.py
 #
-# Reads in a CSV file, converts it to json format and imports into Viya 
+# Reads in a CSV file, converts it to json format and applies the changes to Viya 
 #
 # Change History
 #
@@ -13,6 +13,12 @@
 #          Added the ability to re-enable rules disabled by a previous run of this script. 
 #          To re-enable rules, provide the list of disabled rule IDs and use the -o enable option.
 #          e.g. ./disableviyarules.py -o enable -f disabled_rule_ids20261126_170528.txt
+#          (AI assisted update)
+# 08Dec26  + --check argument has been added to validate applied rules without making changes
+#          + More user-friendly results of rule disabling and/or checking are now returned
+#          + Python version check
+#          (AI assisted update)
+#
 #
 # Format of input csv file is 6 columns
 # Column 1: Object URI
@@ -54,6 +60,17 @@ import pandas as pd
 from datetime import datetime
 from sharedfunctions import callrestapi, file_accessible, printresult, getapplicationproperties, getclicommand
 
+# Check minimum required Python version
+MIN_PYTHON_VERSION = (3, 2)
+
+if sys.version_info < MIN_PYTHON_VERSION:
+    print(
+        "\n\033[1;31mERROR: Unsupported Python version.\033[0m\n"
+        f" -> Current Python version : {sys.version.split()[0]}\n"
+        f" -> Minimum required version: {MIN_PYTHON_VERSION[0]}.{MIN_PYTHON_VERSION[1]}\n"
+        "\nPlease upgrade Python to version 3.2 or later.\n"
+    )
+    sys.exit(1)
 
 ### Sets definitions
 
@@ -87,9 +104,9 @@ def rule_matches(rule1, rule2):
 
 def scan_results():
     print("\nRule scan results:\n")
-    print(f" -> {len(rule_ids)} rule(s) found and disabled")
-    print(f" -> {len(rules_already_disabled)} rule(s) already disabled")
-    print(f" -> {len(rules_not_found)} input rule(s) do not exist in the target Viya environment\n")
+    print(f"  Rules requiring disablement : {len(rule_ids):>5}" if check_mode else f"  Rules selected for disabling: {len(rule_ids):>5}")
+    print(f"  Rules already disabled     : {len(rules_already_disabled):>5}")
+    print(f"  Input rules not found      : {len(rules_not_found):>5}\n")
 
 def reasoning1():
     print(f"Rules not found have been saved to: \033[1;34m{rulesnotfound}\033[0m\n")
@@ -101,9 +118,13 @@ def reasoning1():
 parser = argparse.ArgumentParser(description="Disables specified Viya rules")
 parser.add_argument("-f","--file", help="Full path to CSV file. Format of csv: 'objecturi,principaltype,principalid,grant_or_prohibit,perms,enabled,condition",required='True')
 parser.add_argument("-o","--operator", choices=['enable','disable'], default='disable', help=argparse.SUPPRESS)
+parser.add_argument("--check", action="store_true", help="Report discrepancies without modifying rules")
 args = parser.parse_args()
 file=args.file
 operator=args.operator
+check_mode=args.check
+if check_mode and operator == "enable":
+    parser.error("--check cannot be combined with -o enable")
 
 # get cli location from properties, check that cli is there if not ERROR and stop
 clicommand=getclicommand()
@@ -119,7 +140,7 @@ offrules=file
 ### Start of processing
 print('\ndisableviyarules.py running...\n')
 
-if operator !='disable':
+if operator == 'enable':
     ## Compiles and runs the Viya CLI commands to change the rules' status
     with open(offrules, "r", newline='') as input:
         reader = csv.reader(input)
@@ -208,6 +229,7 @@ with open("existing_rules_verbose.json", "r") as f:
     existing_rules = ruleid_data["items"]
 
 rule_ids = []
+matched_enabled_rules = []
 rules_already_disabled = []
 rules_not_found = []
 
@@ -228,6 +250,7 @@ for rule_to_disable in rules_to_disable:
                 rules_already_disabled.append(rule)
             else:
                 rule_ids.append(existing_rule["id"])
+                matched_enabled_rules.append((rule, existing_rule["id"]))
             break
 
     # No matching non-container rule exists in the target Viya environment
@@ -250,10 +273,54 @@ if rules_not_found:
                 rule.get("condition", "")
             ])
 
-scan_results()
+if not check_mode:
+    scan_results()
 
-if rules_not_found and rule_to_disable is None:
+if rules_not_found and rule_to_disable is None and not check_mode:
     reasoning1()
+
+if check_mode:
+    report = 'rule_discrepancies_' + runtime + '.csv'
+    columns = ['Status', 'Rule ID', 'Object URI', 'Principal Type', 'Principal',
+               'Grant/Prohibit', 'Permissions', 'Enabled', 'Condition']
+    def report_row(status, rule, rule_id=''):
+        return [status, rule_id, rule.get('objectUri', ''), rule.get('principalType', ''),
+                normalise_principal(rule.get('principal')), rule.get('type', ''),
+                ','.join(rule.get('permissions', [])), rule.get('enabled', ''),
+                rule.get('condition', '')]
+    discrepancies = ([report_row('REQUIRES DISABLEMENT', rule, rid)
+                      for rule, rid in matched_enabled_rules] +
+                     [report_row('NOT FOUND', rule) for rule in rules_not_found])
+    with open(report, 'w', newline='') as f:
+        writer = csv.writer(f)
+        writer.writerow(columns)
+        writer.writerows(discrepancies)
+
+    print('=' * 72)
+    print(' VIYA AUTHORIZATION RULE CHECK  |  READ ONLY')
+    print('=' * 72)
+    print(f'  Already disabled       : {len(rules_already_disabled)}')
+    print(f'  Require disablement    : {len(matched_enabled_rules)}')
+    print(f'  Not found              : {len(rules_not_found)}')
+    print('-' * 72)
+    if not discrepancies:
+        print('  No discrepancies found.')
+    else:
+        for index, row in enumerate(discrepancies, 1):
+            print(f'\n  [{index}] {row[0]}')
+            print(f'      Object URI  : {row[2]}')
+            print(f'      Principal   : {row[4] or "(none)"} ({row[3] or "unspecified"})')
+            print(f'      Permissions : {row[6]}')
+            print(f'      Rule ID     : {row[1] or "(no match)"}')
+            if row[8]:
+                print(f'      Condition   : {row[8]}')
+    print('\n' + '-' * 72)
+    print('  RESULT: CHECK ONLY - No authorization rules changed.')
+    print(f'  Report: {report}')
+    if rules_not_found:
+        print(f'  Unmatched input rules: {rulesnotfound}')
+    print('=' * 72 + '\n')
+    sys.exit(0)
 
 ### Write matched rule IDs out to a txt file, one per line
 ruleslist='disabled_rule_ids'+runtime+'.txt'

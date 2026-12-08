@@ -15,6 +15,11 @@
 #          When the retry succeeds, locate the temporary rule by matching the
 #          list-rules JSON and update it to the intended object URI.
 #          (AI assisted update)
+# 08Dec26  + Rules are now filtered more reliably using json compare, replacing grep
+#          + --check argument has been added to validate applied rules without making changes
+#          + More user-friendly results of rule application and/or checking are now returned
+#          + Python version check
+#          (AI assisted update)
 #
 # Format of input CSV file is 7 columns
 # Column 1: Object URI
@@ -50,12 +55,21 @@ import shlex
 import subprocess
 import sys
 from datetime import datetime
-
 import pandas as pd
 from pandas.errors import EmptyDataError
-
 from sharedfunctions import file_accessible, getclicommand
 
+# Check minimum required Python version
+MIN_PYTHON_VERSION = (3, 2)
+
+if sys.version_info < MIN_PYTHON_VERSION:
+    print(
+        "\n\033[1;31mERROR: Unsupported Python version.\033[0m\n"
+        f" -> Current Python version : {sys.version.split()[0]}\n"
+        f" -> Minimum required version: {MIN_PYTHON_VERSION[0]}.{MIN_PYTHON_VERSION[1]}\n"
+        "\nPlease upgrade Python to version 3.2 or later.\n"
+    )
+    sys.exit(1)
 
 ZERO_CREATED_RE = re.compile(r"\b0\s+rules?\s+were\s+created\.", re.IGNORECASE)
 CREATED_COUNT_RE = re.compile(
@@ -409,121 +423,85 @@ def write_failure_reports(failures, results_dir, runtime):
     return failed_rules_json, failed_rules_csv
 
 
+def comparison_key(rule):
+    perms = rule.get('permissions', [])
+    if isinstance(perms, str):
+        perms = perms.strip().strip('[]').replace(',', ' ').split()
+    return (str(rule.get('objectUri') or '').strip(),
+            str(rule.get('principalType') or '').strip().lower(),
+            str(normalise_principal(rule.get('principal')) or '').strip(),
+            normalise_type(rule.get('type', rule.get('setting', ''))),
+            frozenset(str(p).strip().lower() for p in perms if str(p).strip()),
+            str(rule.get('enabled', 'true')).strip().lower(),
+            str(rule.get('condition') or '').strip())
+
+
 def document_existing_rules(results_dir):
-    """Run listrules CSV and create the comparison file in results_dir."""
-    verbose_path = os.path.join(results_dir, "existing_rules_verbose.csv")
-    comparison_path = os.path.join(results_dir, "existing_rules.csv")
-
-    try:
-        with open(verbose_path, "w") as output_file:
-            result = subprocess.run(
-                ["./listrules.py", "-o", "csv"],
-                stdout=output_file,
-                stderr=subprocess.PIPE,
-                universal_newlines=True,
-            )
-    except OSError as exc:
-        raise RuntimeError("Unable to run listrules.py: " + str(exc))
-
-    if result.returncode != 0:
-        raise RuntimeError(
-            "listrules.py failed while documenting existing rules: "
-            + (result.stderr or "")
-        )
-
-    dataframe = pd.read_csv(
-        verbose_path,
-        usecols=[
-            "objectUri",
-            "principalType",
-            "principal",
-            "setting",
-            "permissions",
-            "enabled",
-            "condition",
-        ],
-    )
-    dataframe["permissions"] = (
-        dataframe["permissions"]
-        .fillna("")
-        .astype(str)
-        .str[1:-1]
-        .str.replace(" ", ",", regex=False)
-    )
-    dataframe = dataframe[
-        [
-            "objectUri",
-            "principalType",
-            "principal",
-            "setting",
-            "permissions",
-            "enabled",
-            "condition",
-        ]
-    ]
-    dataframe["enabled"] = dataframe["enabled"].apply(lambda value: str(value))
-    dataframe.to_csv(
-        comparison_path, header=False, index=None, quoting=csv.QUOTE_NONNUMERIC
-    )
-    return verbose_path, comparison_path
+    path = os.path.join(results_dir, 'existing_rules_verbose.json')
+    result = list_rules_to_json(path)
+    if result['returncode']:
+        raise RuntimeError(result['error'])
+    with open(path) as stream:
+        payload = json.load(stream)
+    if not isinstance(payload, dict) or not isinstance(payload.get('items'), list):
+        raise ValueError('Invalid list-rules JSON: missing items array')
+    if 'count' in payload and len(payload['items']) < int(payload['count']):
+        raise ValueError('Incomplete list-rules JSON')
+    return path, payload['items']
 
 
-def build_conditional_rules_file(input_file, comparison_file, results_dir, runtime):
-    """Create the delta and conditional-rule CSV files under results_dir."""
-    new_rules_path = os.path.join(results_dir, "rulesapplied_" + runtime + ".csv")
-    conditional_rules_path = os.path.join(
-        results_dir, "conditional_rules_" + runtime + ".csv"
-    )
+def build_conditional_rules_file(input_file, existing_rules, results_dir, runtime):
+    new_path = os.path.join(results_dir, 'rulesapplied_' + runtime + '.csv')
+    conditional_path = os.path.join(results_dir, 'conditional_rules_' + runtime + '.csv')
+    keys = {comparison_key(r) for r in existing_rules if isinstance(r, dict)}
+    seen, missing, conditional = set(), [], []
+    with open(input_file, newline='', encoding='utf-8-sig') as stream:
+        for line, row in enumerate(csv.reader(stream, skipinitialspace=True), 1):
+            if not row or not any(x.strip() for x in row):
+                continue
+            if len(row) != 7:
+                raise ValueError('Line {} has {} columns, expected 7'.format(line, len(row)))
+            key = comparison_key(make_rule_operation(row)['value'])
+            if key in keys or key in seen:
+                continue
+            seen.add(key)
+            missing.append(row)
+            if normalise_type(row[3]) in ('grant', 'prohibit') and row[6].strip():
+                conditional.append(row)
+    for path, rows in ((new_path, missing), (conditional_path, conditional)):
+        with open(path, 'w', newline='') as stream:
+            csv.writer(stream, quoting=csv.QUOTE_NONNUMERIC).writerows(rows)
+    return new_path, conditional_path, len(conditional)
 
-    with open(new_rules_path, "w") as output_file:
-        grep_result = subprocess.run(
-            ["grep", "-Fiv", "-f", comparison_file, input_file],
-            stdout=output_file,
-            stderr=subprocess.PIPE,
-            universal_newlines=True,
-        )
-    # grep returns 1 when there are no selected lines; that is not an error here.
-    if grep_result.returncode not in (0, 1):
-        raise RuntimeError("grep comparison failed: " + (grep_result.stderr or ""))
 
-    if os.path.getsize(new_rules_path) == 0:
-        return new_rules_path, conditional_rules_path, 0
-
-    try:
-        dataframe = pd.read_csv(
-            new_rules_path,
-            quoting=csv.QUOTE_ALL,
-            names=[
-                "objectUri",
-                "principalType",
-                "principal",
-                "setting",
-                "permissions",
-                "enabled",
-                "condition",
-            ],
-        )
-    except EmptyDataError:
-        return new_rules_path, conditional_rules_path, 0
-
-    dataframe = dataframe.fillna("")
-    conditional_mask = dataframe["setting"].apply(
-        lambda value: str(value).lower() == "grant"
-        or "conditional" in str(value).lower()
-    )
-    condition_present_mask = dataframe["condition"].astype(str) != ""
-    conditional_dataframe = dataframe[conditional_mask & condition_present_mask]
-
-    if conditional_dataframe.empty:
-        return new_rules_path, conditional_rules_path, 0
-
-    conditional_dataframe.to_csv(
-        conditional_rules_path,
-        header=False,
-        index=None,
-        quoting=csv.QUOTE_NONNUMERIC,
-    )
-    return new_rules_path, conditional_rules_path, len(conditional_dataframe)
+def show_check_report(path, count, results_dir, runtime):
+    with open(path, newline='') as stream:
+        rows = list(csv.reader(stream))
+    report = os.path.join(results_dir, 'rule_discrepancies_' + runtime + '.csv')
+    with open(report, 'w', newline='') as stream:
+        writer = csv.writer(stream)
+        writer.writerow(['Status', 'objectUri', 'principalType', 'principal', 'setting',
+                         'permissions', 'enabled', 'condition'])
+        writer.writerows([['REQUIRES APPLICATION'] + row for row in rows])
+    print('=' * 72)
+    print(' VIYA CONDITIONAL RULE CHECK | READ ONLY')
+    print('=' * 72)
+    print('  Conditional rules requiring application : {}'.format(count))
+    print('-' * 72)
+    if not rows:
+        print('  No conditional rules requiring application.')
+    for index, row in enumerate(rows, 1):
+        print('\n  [{}] REQUIRES APPLICATION'.format(index))
+        print('      Object URI  : ' + row[0])
+        print('      Principal   : {} ({})'.format(row[2] or '(none)', row[1]))
+        print('      Setting     : ' + row[3])
+        print('      Permissions : ' + row[4])
+        print('      Enabled     : ' + row[5])
+        print('      Condition   : ' + row[6])
+    print('\n' + '-' * 72)
+    print('  RESULT: CHECK ONLY - No authorization rules changed.')
+    print('  Report: ' + report)
+    print('=' * 72 + '\n')
 
 
 def make_rule_operation(row):
@@ -558,6 +536,7 @@ def main(argv=None):
         ),
         required=True,
     )
+    parser.add_argument("--check", action="store_true", help="Read-only comparison and discrepancy report")
     args = parser.parse_args(argv)
     input_file = args.file
 
@@ -566,7 +545,7 @@ def main(argv=None):
         print("ERROR: cannot read " + input_file)
         return 1
 
-    clicommand = getclicommand()
+    clicommand = None if args.check else getclicommand()
     runtime = datetime.now().strftime("%Y%m%d_%H%M%S")
     results_dir = os.path.abspath(
         os.path.join(os.getcwd(), "applyconditionalrules_results")
@@ -576,7 +555,7 @@ def main(argv=None):
     print("All generated output will be written under: \033[1;34m" + results_dir + "\033[0m\n")
     print("Documenting existing rules... \n")
     try:
-        _, comparison_file = document_existing_rules(results_dir)
+        _, existing_rules = document_existing_rules(results_dir)
     except (RuntimeError, OSError, ValueError) as exc:
         print("\033[1;31mERROR: " + str(exc) + "\033[0m")
         return 1
@@ -584,11 +563,15 @@ def main(argv=None):
     print("Checking for new rules to apply... \n")
     try:
         _, conditional_rules_path, conditional_count = build_conditional_rules_file(
-            input_file, comparison_file, results_dir, runtime
+            input_file, existing_rules, results_dir, runtime
         )
     except (RuntimeError, OSError, ValueError) as exc:
         print("\033[1;31mERROR: " + str(exc) + "\033[0m")
         return 1
+
+    if args.check:
+        show_check_report(conditional_rules_path, conditional_count, results_dir, runtime)
+        return 0
 
     if conditional_count == 0:
         print("There are \033[1;33mNO NEW CONDITIONAL RULES\033[0m to be applied. \n")
