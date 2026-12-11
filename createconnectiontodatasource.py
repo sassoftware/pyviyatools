@@ -5,9 +5,8 @@
 #
 # Create a path-based data connection using the Data Connections API.
 #
-# This creates the connection definition only. Creating SAS and CAS libraries
-# requires a connection job and active compute/CAS session resource URIs.
-# The API spec does not define a connected-on-startup property.
+# Creates a connection definition configured for the selected Compute context
+# and CAS server. The user can connect it later through the UI.
 #
 # Copyright © 2026, SAS Institute Inc., Cary, NC, USA. All Rights Reserved.
 #
@@ -22,6 +21,7 @@
 # under the License.
 
 import argparse
+from urllib.parse import quote
 
 from sharedfunctions import callrestapi
 
@@ -40,6 +40,28 @@ def get_single_item(result, description):
             "Expected one " + description + ", but found " + str(len(items)) + "."
         )
     return items[0]
+
+
+def get_named_item(result, name, description):
+    if not isinstance(result, dict) or not isinstance(result.get("items"), list):
+        raise RuntimeError("The API returned an invalid " + description + " response.")
+
+    matches = [
+        item for item in result["items"]
+        if isinstance(item, dict) and item.get("name") == name
+    ]
+    if len(matches) != 1:
+        available = [
+            item.get("name", "<unnamed>")
+            for item in result["items"]
+            if isinstance(item, dict)
+        ]
+        raise RuntimeError(
+            description.capitalize() + " '" + name + "' matched "
+            + str(len(matches)) + " resources. Available: "
+            + ", ".join(available) + "."
+        )
+    return matches[0]
 
 
 def get_connector_type(result, requested_type):
@@ -81,8 +103,14 @@ def get_connector_type(result, requested_type):
     )
 
 
+def get_resource_id(result, description):
+    if not isinstance(result, dict) or not result.get("id"):
+        raise RuntimeError("The API returned an invalid " + description + ".")
+    return result["id"]
+
+
 parser = argparse.ArgumentParser(
-    description="Create a path-based data connection."
+    description="Create a path-based data connection for SAS and CAS destinations."
 )
 parser.add_argument(
     "-t", "--type", choices=["path"], default="path",
@@ -90,7 +118,7 @@ parser.add_argument(
 )
 parser.add_argument(
     "-n", "--name", required=True,
-    help="Connection short name (maximum 8 characters)."
+    help="Connection short name and SAS/CAS library name (maximum 8 characters)."
 )
 parser.add_argument(
     "-l", "--label", required=True,
@@ -107,6 +135,14 @@ parser.add_argument(
 parser.add_argument(
     "-p", "--location", required=True,
     help="File system location for the path connection."
+)
+parser.add_argument(
+    "--cas-server", default="cas-shared-default",
+    help="CAS server for the CAS library (default: cas-shared-default)."
+)
+parser.add_argument(
+    "--compute-context", default="SAS Studio compute context",
+    help="Compute context destination (default: SAS Studio compute context)."
 )
 args = parser.parse_args()
 
@@ -134,6 +170,15 @@ if not connector_target_id:
     if not connector_target_id:
         raise RuntimeError("The matching connector target does not contain an id.")
 
+compute_contexts = callrestapi("/compute/contexts?limit=10000", "get")
+get_named_item(
+    compute_contexts,
+    args.compute_context,
+    "compute context",
+)
+cas_servers = callrestapi("/casManagement/servers?limit=10000", "get")
+get_named_item(cas_servers, args.cas_server, "CAS server")
+
 data = {
     "name": args.name,
     "label": args.label,
@@ -144,15 +189,28 @@ data = {
     "properties": {
         "BASIC_SCOPE_GLOBAL_CONNECTION": args.scope == "global"
     },
+    "methodContextResources": {
+        "engine": {args.compute_context: args.name},
+        "connector": {args.cas_server: args.name},
+    },
 }
 
-callrestapi(
+connection = callrestapi(
     "/dataConnections/connections",
     "post",
     acceptType="application/vnd.sas.data.connection+json",
     contentType="application/vnd.sas.data.connection+json",
     data=data,
 )
+connection_id = get_resource_id(connection, "created connection")
+connection_uri = "/dataConnections/connections/" + quote(str(connection_id), safe="")
 
-print("NOTE: data connection created with the following parameters")
+print("NOTE: data connection created: " + connection_uri)
 print(data)
+print(
+    "NOTE: destinations selected: Compute context '{}', CAS server '{}'. "
+    "Connect the connection in the UI when ready.".format(
+        args.compute_context,
+        args.cas_server,
+    )
+)

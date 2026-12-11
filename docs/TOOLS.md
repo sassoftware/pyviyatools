@@ -256,12 +256,13 @@ usage: createdomain.py [-h] -d DOMAIN [-u USER] [-p PASSWORD] -g GROUPS
 
 [Source](../createconnectiontodatasource.py)
 
-Create a path-based data connection.
+Create a path-based data connection configured for SAS and CAS destinations.
 
 ```text
 usage: createconnectiontodatasource.py [-h] [-t {path}] -n NAME -l LABEL
                                        [-d DESCRIPTION] [-s {global,user}] -p
-                                       LOCATION
+                                       LOCATION [--cas-server CAS_SERVER]
+                                       [--compute-context COMPUTE_CONTEXT]
 ```
 
 ### optional arguments
@@ -269,11 +270,17 @@ usage: createconnectiontodatasource.py [-h] [-t {path}] -n NAME -l LABEL
 | Option | Description | Details |
 | --- | --- | --- |
 | `-t, --type {path}` | Connection type; path maps to the deployment's path connector. | Choices: `path`; Default: `'path'` |
-| `-n, --name NAME` | Connection short name (maximum 8 characters). | Required; Default: `None` |
+| `-n, --name NAME` | Connection short name and SAS/CAS library name (maximum 8 characters). | Required; Default: `None` |
 | `-l, --label LABEL` | Connection long/display name. | Required; Default: `None` |
 | `-d, --description DESCRIPTION` | Connection description. | Default: `'Created by pyviyatools'` |
 | `-s, --scope {global,user}` | Connection scope (default: global). | Choices: `global, user`; Default: `'global'` |
 | `-p, --location LOCATION` | File system location for the path connection. | Required; Default: `None` |
+| `--cas-server CAS_SERVER` | CAS server for the CAS library (default: cas-shared-default). | Default: `'cas-shared-default'` |
+| `--compute-context COMPUTE_CONTEXT` | Compute context destination (default: SAS Studio compute context). | Default: `'SAS Studio compute context'` |
+
+The tool uses the connection short name as both library names and records them for the selected
+Compute context and CAS server. It does not create sessions or connect the libraries; use the UI
+to connect the saved connection when ready.
 
 ## createfolders.py
 
