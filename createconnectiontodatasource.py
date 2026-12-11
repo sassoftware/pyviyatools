@@ -181,7 +181,7 @@ for existing_connection in connections_result["items"]:
         and existing_connection.get("name") == args.name
         and existing_connection.get("label") == args.label
     ):
-        raise RuntimeError(
+        parser.error(
             "A data connection with name {!r} and label {!r} already exists.".format(
                 args.name,
                 args.label,
