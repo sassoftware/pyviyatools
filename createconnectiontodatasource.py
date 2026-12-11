@@ -157,6 +157,27 @@ if any(character.isspace() for character in args.name):
 if args.add_connected and args.scope != "global":
     parser.error("--add-connected can only be used with --scope global.")
 
+connections_result = callrestapi(
+    "/dataConnections/connections?limit=10000",
+    "get",
+)
+if not isinstance(connections_result, dict) or not isinstance(
+    connections_result.get("items"), list
+):
+    raise RuntimeError("The Data Connections API returned an invalid connections response.")
+for existing_connection in connections_result["items"]:
+    if (
+        isinstance(existing_connection, dict)
+        and existing_connection.get("name") == args.name
+        and existing_connection.get("label") == args.label
+    ):
+        raise RuntimeError(
+            "A data connection with name {!r} and label {!r} already exists.".format(
+                args.name,
+                args.label,
+            )
+        )
+
 connector_type_result = callrestapi(
     "/dataConnections/connectorTypes?limit=10000",
     "get",
