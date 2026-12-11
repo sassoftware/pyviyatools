@@ -252,6 +252,29 @@ usage: createdomain.py [-h] -d DOMAIN [-u USER] [-p PASSWORD] -g GROUPS
 | `-t, --type TYPE` | Type of the domain: password, oauth2.0 (token) or connection (passwordless). | Required; Choices: `password, connection, oauth2.0`; Default: `None` |
 | `-s, --store` | Store Credential in existing domain. (Domain Creation is skipped) | Default: `False` |
 
+## createconnectiontodatasource.py
+
+[Source](../createconnectiontodatasource.py)
+
+Create a path-based data connection.
+
+```text
+usage: createconnectiontodatasource.py [-h] [-t {path}] -n NAME -l LABEL
+                                       [-d DESCRIPTION] [-s {global,user}] -p
+                                       LOCATION
+```
+
+### optional arguments
+
+| Option | Description | Details |
+| --- | --- | --- |
+| `-t, --type {path}` | Connection type (default: path). | Choices: `path`; Default: `'path'` |
+| `-n, --name NAME` | Connection short name (maximum 8 characters). | Required; Default: `None` |
+| `-l, --label LABEL` | Connection long/display name. | Required; Default: `None` |
+| `-d, --description DESCRIPTION` | Connection description. | Default: `'Created by pyviyatools'` |
+| `-s, --scope {global,user}` | Connection scope (default: global). | Choices: `global, user`; Default: `'global'` |
+| `-p, --location LOCATION` | File system location for the path connection. | Required; Default: `None` |
+
 ## createfolders.py
 
 [Source](../createfolders.py)

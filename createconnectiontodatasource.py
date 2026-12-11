@@ -65,10 +65,6 @@ parser.add_argument(
     "-p", "--location", required=True,
     help="File system location for the path connection."
 )
-parser.add_argument(
-    "--connector-target-id",
-    help="Override the connector type's default target."
-)
 args = parser.parse_args()
 
 if len(args.name) > 8:
@@ -83,31 +79,17 @@ connector_type_id = connector_type.get("id")
 if not connector_type_id:
     raise RuntimeError("The matching connector type does not contain an id.")
 
-if args.connector_target_id:
-    connector_target = callrestapi(
-        "/dataConnections/connectorTargets/" + args.connector_target_id,
+connector_target_id = connector_type.get("defaultConnectorTargetId")
+if not connector_target_id:
+    targets_result = callrestapi(
+        "/dataConnections/connectorTargets?filter=eq(connectorTypeId, '"
+        + connector_type_id + "')",
         "get",
     )
-    if not isinstance(connector_target, dict):
-        raise RuntimeError("The Data Connections API returned an invalid connector target.")
-    if connector_target.get("connectorTypeId") != connector_type_id:
-        raise ValueError(
-            "Connector target '" + args.connector_target_id
-            + "' does not belong to connector type '" + args.type + "'."
-        )
-    connector_target_id = args.connector_target_id
-else:
-    connector_target_id = connector_type.get("defaultConnectorTargetId")
+    target = get_single_item(targets_result, "connector target")
+    connector_target_id = target.get("id")
     if not connector_target_id:
-        targets_result = callrestapi(
-            "/dataConnections/connectorTargets?filter=eq(connectorTypeId, '"
-            + connector_type_id + "')",
-            "get",
-        )
-        target = get_single_item(targets_result, "connector target")
-        connector_target_id = target.get("id")
-        if not connector_target_id:
-            raise RuntimeError("The matching connector target does not contain an id.")
+        raise RuntimeError("The matching connector target does not contain an id.")
 
 data = {
     "name": args.name,
