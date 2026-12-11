@@ -142,11 +142,11 @@ parser.add_argument(
 )
 parser.add_argument(
     "--cas-server", default="cas-shared-default",
-    help="CAS server for the CAS library (default: cas-shared-default)."
+    help="CAS server for the CAS library (for example, cas-shared-default; default: cas-shared-default)."
 )
 parser.add_argument(
     "--compute-context", default="SAS Studio compute context",
-    help="Compute context destination (default: SAS Studio compute context)."
+    help="Compute context destination (for example, SAS Studio compute context; default: SAS Studio compute context)."
 )
 args = parser.parse_args()
 
