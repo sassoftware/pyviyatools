@@ -270,17 +270,19 @@ usage: createconnectiontodatasource.py [-h] [-t {path}] -n NAME -l LABEL
 | Option | Description | Details |
 | --- | --- | --- |
 | `-t, --type {path}` | Connection type; path maps to the deployment's path connector. | Choices: `path`; Default: `'path'` |
-| `-n, --name NAME` | Connection short name and SAS/CAS library name (maximum 8 characters). | Required; Default: `None` |
-| `-l, --label LABEL` | Connection long/display name. | Required; Default: `None` |
+| `-n, --name NAME` | Connection short name and Compute library name (maximum 8 characters, no whitespace). | Required; Default: `None` |
+| `-l, --label LABEL` | Connection long/display name and CAS library name. | Required; Default: `None` |
 | `-d, --description DESCRIPTION` | Connection description. | Default: `'Created by pyviyatools'` |
 | `-s, --scope {global,user}` | Connection scope (default: global). | Choices: `global, user`; Default: `'global'` |
 | `-p, --location LOCATION` | File system location for the path connection. | Required; Default: `None` |
 | `--cas-server CAS_SERVER` | CAS server for the CAS library (default: cas-shared-default). | Default: `'cas-shared-default'` |
 | `--compute-context COMPUTE_CONTEXT` | Compute context destination (default: SAS Studio compute context). | Default: `'SAS Studio compute context'` |
 
-The tool uses the connection short name as both library names and records them for the selected
-Compute context and CAS server. It does not create sessions or connect the libraries; use the UI
-to connect the saved connection when ready.
+The tool records the selected Compute context and CAS server as destinations. The connection
+short name is used as the Compute library name; the label is used as the CAS library name. It
+configures a base path destination by default, with DNFS subtype, ORC, and Parquet options disabled,
+and shared reconnection enabled. It does not start sessions or connect the libraries; use the UI to
+connect the saved connection when ready.
 
 ## createfolders.py
 

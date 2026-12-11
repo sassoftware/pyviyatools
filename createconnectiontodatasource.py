@@ -118,11 +118,11 @@ parser.add_argument(
 )
 parser.add_argument(
     "-n", "--name", required=True,
-    help="Connection short name and SAS/CAS library name (maximum 8 characters)."
+    help="Connection short name and Compute libname (maximum 8 characters, no whitespace)."
 )
 parser.add_argument(
     "-l", "--label", required=True,
-    help="Connection long/display name."
+    help="Connection label and CAS library name."
 )
 parser.add_argument(
     "-d", "--description", default="Created by pyviyatools",
@@ -148,6 +148,8 @@ args = parser.parse_args()
 
 if len(args.name) > 8:
     parser.error("Connection short name must be no more than 8 characters.")
+if any(character.isspace() for character in args.name):
+    parser.error("Connection short name must not contain whitespace.")
 
 connector_type_result = callrestapi(
     "/dataConnections/connectorTypes?limit=10000",
