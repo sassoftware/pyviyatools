@@ -187,11 +187,21 @@ data = {
     "connectorTypeId": connector_type_id,
     "options": {"path": args.location},
     "properties": {
-        "BASIC_SCOPE_GLOBAL_CONNECTION": args.scope == "global"
+        "BASIC_RECONNECT_SHARE_CONNECTION": True,
+        "BASIC_SCOPE_GLOBAL_CONNECTION": args.scope == "global",
+        "BASIC_SCOPE_PERSONAL_CONNECTION": args.scope == "user",
+        "BASIC_SCOPE_SESSION_CONNECTION": False,
+        "LOCATION_PATHDNS_BASE_ENABLED": True,
+        "LOCATION_PATHDNS_BASE_NAME": args.name,
+        "LOCATION_PATHDNS_DNFS_SRCTYPE_ENABLED": False,
+        "LOCATION_PATHDNS_ORC_ENABLED": False,
+        "LOCATION_PATHDNS_ORC_NAME": "",
+        "LOCATION_PATHDNS_PARQUET_ENABLED": False,
+        "LOCATION_PATHDNS_PARQUET_NAME": "",
     },
     "methodContextResources": {
         "engine": {args.compute_context: args.name},
-        "connector": {args.cas_server: args.name},
+        "connector": {args.cas_server: args.label},
     },
 }
 
