@@ -21,6 +21,7 @@
 # under the License.
 
 import argparse
+from difflib import get_close_matches
 from urllib.parse import quote
 
 from sharedfunctions import callrestapi
@@ -50,16 +51,24 @@ def get_named_item(result, name, description):
         item for item in result["items"]
         if isinstance(item, dict) and item.get("name") == name
     ]
-    if len(matches) != 1:
+    if not matches:
         available = [
-            item.get("name", "<unnamed>")
+            str(item.get("name", "<unnamed>"))
             for item in result["items"]
             if isinstance(item, dict)
         ]
+        suggestions = get_close_matches(name, available, n=1, cutoff=0.6)
+        suggestion = (
+            " Did you mean '" + suggestions[0] + "'?" if suggestions else ""
+        )
+        raise ValueError(
+            description.capitalize() + " '" + name + "' was not found."
+            + suggestion + " Available: " + ", ".join(available) + "."
+        )
+    if len(matches) > 1:
         raise RuntimeError(
             description.capitalize() + " '" + name + "' matched "
-            + str(len(matches)) + " resources. Available: "
-            + ", ".join(available) + "."
+            + str(len(matches)) + " resources."
         )
     return matches[0]
 
@@ -201,10 +210,16 @@ if not connector_target_id:
         raise RuntimeError("The matching connector target does not contain an id.")
 
 compute_contexts = callrestapi("/compute/contexts?limit=10000", "get")
-for compute_context in args.compute_context:
-    get_named_item(compute_contexts, compute_context, "compute context")
+try:
+    for compute_context in args.compute_context:
+        get_named_item(compute_contexts, compute_context, "compute context")
+except ValueError as error:
+    parser.error(str(error))
 cas_servers = callrestapi("/casManagement/servers?limit=10000", "get")
-get_named_item(cas_servers, args.cas_server, "CAS server")
+try:
+    get_named_item(cas_servers, args.cas_server, "CAS server")
+except ValueError as error:
+    parser.error(str(error))
 
 data = {
     "name": args.name,
