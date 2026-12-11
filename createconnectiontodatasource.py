@@ -114,7 +114,7 @@ parser = argparse.ArgumentParser(
 )
 parser.add_argument(
     "-t", "--type", choices=["path"], default="path",
-    help="Connection type; path maps to the deployment's path connector."
+    help="Connection type; path creates a path/dnfs connection."
 )
 parser.add_argument(
     "-n", "--name", required=True,
@@ -131,6 +131,10 @@ parser.add_argument(
 parser.add_argument(
     "-s", "--scope", choices=["global", "user"], default="global",
     help="Connection scope (default: global)."
+)
+parser.add_argument(
+    "--add-connected", action="store_true", default=False,
+    help="Automatically reconnect a shared global connection when applicable."
 )
 parser.add_argument(
     "-p", "--location", required=True,
@@ -150,6 +154,8 @@ if len(args.name) > 8:
     parser.error("Connection short name must be no more than 8 characters.")
 if any(character.isspace() for character in args.name):
     parser.error("Connection short name must not contain whitespace.")
+if args.add_connected and args.scope != "global":
+    parser.error("--add-connected can only be used with --scope global.")
 
 connector_type_result = callrestapi(
     "/dataConnections/connectorTypes?limit=10000",
@@ -189,7 +195,7 @@ data = {
     "connectorTypeId": connector_type_id,
     "options": {"path": args.location},
     "properties": {
-        "BASIC_RECONNECT_SHARE_CONNECTION": True,
+        "BASIC_RECONNECT_SHARE_CONNECTION": args.add_connected,
         "BASIC_SCOPE_GLOBAL_CONNECTION": args.scope == "global",
         "BASIC_SCOPE_PERSONAL_CONNECTION": args.scope == "user",
         "BASIC_SCOPE_SESSION_CONNECTION": False,
