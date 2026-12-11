@@ -268,7 +268,7 @@ usage: createconnectiontodatasource.py [-h] [-t {path}] -n NAME -l LABEL
 
 | Option | Description | Details |
 | --- | --- | --- |
-| `-t, --type {path}` | Connection type (default: path). | Choices: `path`; Default: `'path'` |
+| `-t, --type {path}` | Connection type; path maps to the deployment's path connector. | Choices: `path`; Default: `'path'` |
 | `-n, --name NAME` | Connection short name (maximum 8 characters). | Required; Default: `None` |
 | `-l, --label LABEL` | Connection long/display name. | Required; Default: `None` |
 | `-d, --description DESCRIPTION` | Connection description. | Default: `'Created by pyviyatools'` |

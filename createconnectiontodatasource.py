@@ -25,6 +25,10 @@ import argparse
 
 from sharedfunctions import callrestapi
 
+CONNECTOR_TYPE_ALIASES = {
+    "path": ("path_dnfs", "dnfs"),
+}
+
 
 def get_single_item(result, description):
     if not isinstance(result, dict) or not isinstance(result.get("items"), list):
@@ -44,20 +48,22 @@ def get_connector_type(result, requested_type):
 
     items = result["items"]
     requested_type = requested_type.casefold()
-    matches = [
-        item for item in items
-        if isinstance(item, dict)
-        and requested_type in (
-            str(item.get("name", "")).casefold(),
-            str(item.get("sasName", "")).casefold(),
-        )
-    ]
-    if len(matches) == 1:
-        return matches[0]
-    if len(matches) > 1:
-        raise RuntimeError(
-            "More than one connector type matches '" + requested_type + "'."
-        )
+    candidate_names = (requested_type,) + CONNECTOR_TYPE_ALIASES.get(requested_type, ())
+    for candidate_name in candidate_names:
+        matches = [
+            item for item in items
+            if isinstance(item, dict)
+            and candidate_name in (
+                str(item.get("name", "")).casefold(),
+                str(item.get("sasName", "")).casefold(),
+            )
+        ]
+        if len(matches) == 1:
+            return matches[0]
+        if len(matches) > 1:
+            raise RuntimeError(
+                "More than one connector type matches '" + candidate_name + "'."
+            )
 
     available_types = [
         "{} (sasName: {})".format(
@@ -68,8 +74,9 @@ def get_connector_type(result, requested_type):
     ]
     available = ", ".join(available_types) if available_types else "none"
     raise RuntimeError(
-        "Connector type '" + requested_type
-        + "' was not found by name or SAS name. Available connector types: "
+        "Connector type '" + requested_type + "' (checked "
+        + ", ".join(candidate_names)
+        + ") was not found by name or SAS name. Available connector types: "
         + available + "."
     )
 
@@ -79,7 +86,7 @@ parser = argparse.ArgumentParser(
 )
 parser.add_argument(
     "-t", "--type", choices=["path"], default="path",
-    help="Connection type (default: path)."
+    help="Connection type; path maps to the deployment's path connector."
 )
 parser.add_argument(
     "-n", "--name", required=True,
