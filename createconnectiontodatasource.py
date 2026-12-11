@@ -145,8 +145,9 @@ parser.add_argument(
     help="CAS server for the CAS library (for example, cas-shared-default; default: cas-shared-default)."
 )
 parser.add_argument(
-    "--compute-context", default="SAS Studio compute context",
-    help="Compute context destination (for example, SAS Studio compute context; default: SAS Studio compute context)."
+    "--compute-context", nargs="+", default=["SAS Studio compute context"],
+    metavar="CONTEXT",
+    help="One or more Compute context destinations (default: SAS Studio compute context)."
 )
 args = parser.parse_args()
 
@@ -200,11 +201,8 @@ if not connector_target_id:
         raise RuntimeError("The matching connector target does not contain an id.")
 
 compute_contexts = callrestapi("/compute/contexts?limit=10000", "get")
-get_named_item(
-    compute_contexts,
-    args.compute_context,
-    "compute context",
-)
+for compute_context in args.compute_context:
+    get_named_item(compute_contexts, compute_context, "compute context")
 cas_servers = callrestapi("/casManagement/servers?limit=10000", "get")
 get_named_item(cas_servers, args.cas_server, "CAS server")
 
@@ -229,7 +227,7 @@ data = {
         "LOCATION_PATHDNS_PARQUET_NAME": "",
     },
     "methodContextResources": {
-        "engine": {args.compute_context: args.name},
+        "engine": {context: args.name for context in args.compute_context},
         "connector": {args.cas_server: args.label},
     },
 }
@@ -247,9 +245,9 @@ connection_uri = "/dataConnections/connections/" + quote(str(connection_id), saf
 print("NOTE: data connection created: " + connection_uri)
 print(data)
 print(
-    "NOTE: destinations selected: Compute context '{}', CAS server '{}'. "
+    "NOTE: destinations selected: Compute contexts '{}', CAS server '{}'. "
     "Connect the connection in the UI when ready.".format(
-        args.compute_context,
+        ", ".join(args.compute_context),
         args.cas_server,
     )
 )
