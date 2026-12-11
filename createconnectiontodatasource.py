@@ -38,6 +38,42 @@ def get_single_item(result, description):
     return items[0]
 
 
+def get_connector_type(result, requested_type):
+    if not isinstance(result, dict) or not isinstance(result.get("items"), list):
+        raise RuntimeError("The Data Connections API returned an invalid connector type response.")
+
+    items = result["items"]
+    requested_type = requested_type.casefold()
+    matches = [
+        item for item in items
+        if isinstance(item, dict)
+        and requested_type in (
+            str(item.get("name", "")).casefold(),
+            str(item.get("sasName", "")).casefold(),
+        )
+    ]
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        raise RuntimeError(
+            "More than one connector type matches '" + requested_type + "'."
+        )
+
+    available_types = [
+        "{} (sasName: {})".format(
+            item.get("name", "<unnamed>"), item.get("sasName", "<none>")
+        )
+        for item in items
+        if isinstance(item, dict)
+    ]
+    available = ", ".join(available_types) if available_types else "none"
+    raise RuntimeError(
+        "Connector type '" + requested_type
+        + "' was not found by name or SAS name. Available connector types: "
+        + available + "."
+    )
+
+
 parser = argparse.ArgumentParser(
     description="Create a path-based data connection."
 )
@@ -71,10 +107,10 @@ if len(args.name) > 8:
     parser.error("Connection short name must be no more than 8 characters.")
 
 connector_type_result = callrestapi(
-    "/dataConnections/connectorTypes?filter=eq(name, '" + args.type + "')",
+    "/dataConnections/connectorTypes?limit=10000",
     "get",
 )
-connector_type = get_single_item(connector_type_result, "connector type")
+connector_type = get_connector_type(connector_type_result, args.type)
 connector_type_id = connector_type.get("id")
 if not connector_type_id:
     raise RuntimeError("The matching connector type does not contain an id.")
