@@ -19,6 +19,8 @@
 # WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
 # License for the specific language governing permissions and limitations
 # under the License.
+# History
+# 2026-06-10: Initial version
 
 import argparse
 from difflib import get_close_matches
