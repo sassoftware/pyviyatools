@@ -62,6 +62,7 @@
 | Management | movecontent.py |Move content from a source to a target folder | |
 | Management | createfolders.py | Create folders that are read from a csv file | |
 | Management | creategroups.py | Create custom groups that are read from a csv file | |
+| Management | createconnectiontodatasource.py | Create a path-based data connection with SAS/CAS destinations | |
 | Management | createpublishdest.py | Create publishing destinations | |
 | Management | deletecontent.py | Deletes content from a folder | |
 | Management | deletefolder.py | Deletes a folder | |
