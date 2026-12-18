@@ -7,6 +7,9 @@
 # Change History
 #
 # 17Mar20 Initial development
+# 18Dec26 Updated objectUri creation step to always append a "/**" to objectUris
+#         This aligns with the published best practice.
+#         https://go.documentation.sas.com/doc/en/sasadmincdc/v_083/calauthzgen/n1xnhxt4tj57wzn1kdridi7u2g27.htm#p06lel9je9mt0sn18xx4pjrvnmbz
 #
 # Format of input csv file is 6 columns
 # Column 1 is the full path to the folder
@@ -67,13 +70,8 @@ if check:
             accesssetting=row[3]
             folderpermissions=row[4].lower()
             conveyedpermissions=row[5]
-            # checks if the ObjectURI will need /** appended to it
-            if folderpermissions == "read" and len(conveyedpermissions) == 0:
-              wildcard="/**"
-            else:
-              wildcard=""
-
-#            print("Creating auth rules for "+folderpath)
+            # Update to always append /** to objectUri folder authorization rules
+            wildcard="/**"
 
             folderid=getfolderid(folderpath)
             folderuri=folderid[0]
