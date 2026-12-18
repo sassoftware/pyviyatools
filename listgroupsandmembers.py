@@ -6,6 +6,7 @@
 #
 # Change History:
 # 29APR2026 - Added filters for group/user and type of group/user
+# 18DEC2026 - Enables script to return group details of groups that have no members
 #
 # Usage:
 # listgroupsandmembers.py [--noheader] [-e] [-d]
@@ -105,7 +106,7 @@ if not noheader:
 endpoint='/identities/groups?limit=10000&filter='+completefilter
 method='get'
 
-if debug: print(endpoint)
+if debug: print("ENDPOINT ==> "+endpoint)
 
 #make the rest call
 groupslist_result_json=callrestapi(endpoint,method)
@@ -132,7 +133,16 @@ for group in groups:
             print(members_result_json)
             print('members_result_json is a '+type(members_result_json).__name__+' object') #members_result_json is a dict object
 
-        members=members_result_json['items']
+        members=members_result_json.get('items') or []
+
+        # Output group information even when there are no members
+        if not members:
+            output=(groupid+','+groupname+','+grouptype+','+groupproviderid + ',,,,')
+
+            if show_email:
+                output += ','
+
+            print(output)
 
         for member in members:
             memberid=member['id']
